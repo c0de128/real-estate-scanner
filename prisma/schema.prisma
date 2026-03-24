@@ -1,0 +1,124 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PropertyStatus {
+  ACTIVE
+  PENDING
+  SOLD
+  DELISTED
+}
+
+enum ScrapeJobStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model Property {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Listing basics
+  source    String // e.g. "zillow", "redfin", "realtor"
+  sourceId  String // listing ID on the source platform
+  url       String
+  status    PropertyStatus @default(ACTIVE)
+
+  // Location
+  address   String
+  city      String
+  state     String
+  zip       String
+  county    String?
+  latitude  Float?
+  longitude Float?
+
+  // Property details
+  propertyType String? // "single_family", "multi_family", "condo", etc.
+  bedrooms     Int?
+  bathrooms    Float?
+  sqft         Int?
+  lotSizeSqft  Int?
+  yearBuilt    Int?
+  description  String?
+
+  // Pricing
+  price         Float
+  pricePerSqft  Float?
+  estimatedRent Float?
+  hoaFees       Float?
+  taxAnnual     Float?
+  insurance     Float?
+
+  // Investment metrics
+  investmentScore Float? // 0-100 composite score
+  capRate         Float? // capitalization rate
+  cashOnCash      Float? // cash-on-cash return
+  grm             Float? // gross rent multiplier
+  netYield        Float? // net operating income / price
+  monthlyCashflow Float?
+
+  // Media
+  imageUrls String[] // array of image URLs
+
+  // Relations
+  snapshots ScrapeJob[]
+  history   PropertySnapshot[]
+
+  @@unique([source, sourceId])
+  @@index([city, state])
+  @@index([investmentScore])
+  @@index([status])
+}
+
+model PropertySnapshot {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  // Snapshot of key fields at this point in time
+  price         Float
+  status        PropertyStatus
+  estimatedRent Float?
+  investmentScore Float?
+  capRate       Float?
+  cashOnCash    Float?
+  grm           Float?
+
+  @@index([propertyId, createdAt])
+}
+
+model ScrapeJob {
+  id        String         @id @default(cuid())
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  status    ScrapeJobStatus @default(QUEUED)
+  source    String          // target site
+  query     String?         // search query or URL
+  region    String?         // city/zip targeted
+
+  // Results
+  propertyId     String?
+  property       Property? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  propertiesFound Int      @default(0)
+  errorMessage   String?
+
+  // Timing
+  startedAt   DateTime?
+  completedAt DateTime?
+  duration    Int?      // milliseconds
+
+  @@index([status])
+  @@index([source, createdAt])
+}
